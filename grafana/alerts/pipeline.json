@@ -1,0 +1,193 @@
+{
+  "title": "pipeline",
+  "folderUid": "ecommerce",
+  "interval": 60,
+  "rules": [
+    {
+      "uid": "ecommerce-events-stopped",
+      "title": "Events have stopped arriving",
+      "condition": "B",
+      "for": "2m",
+      "noDataState": "OK",
+      "execErrState": "OK",
+      "isPaused": false,
+      "labels": {
+        "project": "ecommerce"
+      },
+      "annotations": {
+        "summary": "No new messages in {{ $labels.topic }} for about 35 minutes",
+        "description": "The generator should send events every 15 minutes. Check the Cloud Run job event-generator and its schedule, then the Kafka VM.",
+        "__dashboardUid__": "ecommerce-kafka",
+        "__panelId__": "5"
+      },
+      "data": [
+        {
+          "refId": "A",
+          "relativeTimeRange": {
+            "from": 600,
+            "to": 0
+          },
+          "datasourceUid": "grafanacloud-prom",
+          "model": {
+            "refId": "A",
+            "expr": "sum by (topic) (kafka_topic_partition_current_offset) - sum by (topic) (kafka_topic_partition_current_offset offset 35m)",
+            "instant": true,
+            "range": false,
+            "editorMode": "code"
+          }
+        },
+        {
+          "refId": "B",
+          "relativeTimeRange": {
+            "from": 0,
+            "to": 0
+          },
+          "datasourceUid": "__expr__",
+          "model": {
+            "refId": "B",
+            "type": "threshold",
+            "expression": "A",
+            "datasource": {
+              "type": "__expr__",
+              "uid": "__expr__"
+            },
+            "conditions": [
+              {
+                "evaluator": {
+                  "type": "lt",
+                  "params": [
+                    1
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "uid": "ecommerce-connect-behind",
+      "title": "Kafka Connect isn't loading into Snowflake",
+      "condition": "B",
+      "for": "2m",
+      "noDataState": "OK",
+      "execErrState": "OK",
+      "isPaused": false,
+      "labels": {
+        "project": "ecommerce"
+      },
+      "annotations": {
+        "summary": "Messages in {{ $labels.topic }} have been waiting for over 10 minutes",
+        "description": "Kafka Connect has stopped or can't load into Snowflake. Run infra/deploy-connector.sh --status, then check the Kafka Connect VM.",
+        "__dashboardUid__": "ecommerce-kafka",
+        "__panelId__": "6"
+      },
+      "data": [
+        {
+          "refId": "A",
+          "relativeTimeRange": {
+            "from": 600,
+            "to": 0
+          },
+          "datasourceUid": "grafanacloud-prom",
+          "model": {
+            "refId": "A",
+            "expr": "min by (topic) (min_over_time(kafka_consumergroup_uncommitted_offsets_sum{consumergroup=\"connect-snowflake-sink\"}[10m]))",
+            "instant": true,
+            "range": false,
+            "editorMode": "code"
+          }
+        },
+        {
+          "refId": "B",
+          "relativeTimeRange": {
+            "from": 0,
+            "to": 0
+          },
+          "datasourceUid": "__expr__",
+          "model": {
+            "refId": "B",
+            "type": "threshold",
+            "expression": "A",
+            "datasource": {
+              "type": "__expr__",
+              "uid": "__expr__"
+            },
+            "conditions": [
+              {
+                "evaluator": {
+                  "type": "gt",
+                  "params": [
+                    0
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "uid": "ecommerce-kafka-down",
+      "title": "Kafka can't be reached",
+      "condition": "B",
+      "for": "5m",
+      "noDataState": "OK",
+      "execErrState": "OK",
+      "isPaused": false,
+      "labels": {
+        "project": "ecommerce"
+      },
+      "annotations": {
+        "summary": "No answer from Kafka for about 10 minutes",
+        "description": "Either the Kafka VM is down, or the monitoring is: it runs in the container alloy on the Kafka Connect VM. Check both VMs.",
+        "__dashboardUid__": "ecommerce-kafka",
+        "__panelId__": "1"
+      },
+      "data": [
+        {
+          "refId": "A",
+          "relativeTimeRange": {
+            "from": 600,
+            "to": 0
+          },
+          "datasourceUid": "grafanacloud-prom",
+          "model": {
+            "refId": "A",
+            "expr": "count(kafka_brokers) or vector(0)",
+            "instant": true,
+            "range": false,
+            "editorMode": "code"
+          }
+        },
+        {
+          "refId": "B",
+          "relativeTimeRange": {
+            "from": 0,
+            "to": 0
+          },
+          "datasourceUid": "__expr__",
+          "model": {
+            "refId": "B",
+            "type": "threshold",
+            "expression": "A",
+            "datasource": {
+              "type": "__expr__",
+              "uid": "__expr__"
+            },
+            "conditions": [
+              {
+                "evaluator": {
+                  "type": "lt",
+                  "params": [
+                    1
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

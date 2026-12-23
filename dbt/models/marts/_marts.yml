@@ -1,0 +1,45 @@
+version: 2
+
+models:
+  - name: mart_daily_sales
+    description: Orders, revenue and payment success per day.
+    columns:
+      - name: sales_date
+        data_tests:
+          - unique
+          - not_null
+      - name: revenue
+        description: Excludes cancelled orders.
+        data_tests:
+          - not_null
+
+  - name: mart_product_performance
+    description: Sales and remaining stock per product.
+    columns:
+      - name: product_id
+        data_tests:
+          - unique
+          - not_null
+
+  - name: mart_customer_analytics
+    description: Lifetime value and segment per customer.
+    columns:
+      - name: customer_id
+        data_tests:
+          - unique
+          - not_null
+      - name: customer_segment
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [one_time, returning, loyal]
+
+  - name: mart_shipping_performance
+    description: Late rate and delivery time per carrier and province.
+    columns:
+      - name: carrier
+        data_tests:
+          - not_null
+      - name: province
+        data_tests:
+          - not_null

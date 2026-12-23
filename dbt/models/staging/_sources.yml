@@ -1,0 +1,16 @@
+version: 2
+
+sources:
+  - name: raw
+    description: Kafka events exactly as received. Loaded by Kafka Connect.
+    database: ECOMMERCE_DW
+    schema: RAW
+    tables:
+      - name: orders
+        description: order_created, order_cancelled
+      - name: payments
+        description: payment_succeeded, payment_failed
+      - name: inventory
+        description: stock_initialized, stock_reserved, stock_released, stock_restocked
+      - name: shipments
+        description: shipment_created, shipment_delayed, shipment_delivered

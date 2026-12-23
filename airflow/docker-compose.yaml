@@ -1,0 +1,87 @@
+# Airflow for the e-commerce platform: LocalExecutor and PostgreSQL, sized for a VM with 4 GB of memory.
+# infra/airflow-vm-startup.sh writes the .env file (passwords and keys) next to this file on the VM.
+name: airflow
+
+x-airflow: &airflow
+  image: docker.io/apache/airflow:3.4.1-python3.12   # includes the Snowflake provider
+  environment: &airflow-env
+    AIRFLOW__CORE__EXECUTOR: LocalExecutor
+    AIRFLOW__CORE__PARALLELISM: "4"
+    AIRFLOW__CORE__AUTH_MANAGER: airflow.providers.fab.auth_manager.fab_auth_manager.FabAuthManager
+    AIRFLOW__CORE__EXECUTION_API_SERVER_URL: http://airflow-apiserver:8080/execution/
+    AIRFLOW__CORE__FERNET_KEY: ${FERNET_KEY}
+    AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+    AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "true"
+    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg://airflow:${POSTGRES_PASSWORD}@postgres/airflow
+    AIRFLOW__API__SECRET_KEY: ${API_SECRET_KEY}
+    AIRFLOW__API__WORKERS: "1"
+    AIRFLOW__API_AUTH__JWT_SECRET: ${JWT_SECRET}
+    AIRFLOW__API_AUTH__JWT_ISSUER: airflow
+    AIRFLOW__DAG_PROCESSOR__PARSING_PROCESSES: "1"
+    AIRFLOW_CONN_SNOWFLAKE_DEFAULT: >-
+      {"conn_type": "snowflake", "login": "AIRFLOW_USER", "extra": {"account": "${SNOWFLAKE_ACCOUNT}",
+      "role": "DBT_ROLE", "warehouse": "ECOMMERCE_WH", "database": "ECOMMERCE_DW",
+      "private_key_file": "/opt/airflow/keys/snowflake_key.p8"}}
+  volumes:
+    - ./dags:/opt/airflow/dags:ro
+    - ./keys:/opt/airflow/keys:ro
+    - logs:/opt/airflow/logs
+  restart: unless-stopped
+  depends_on: &after-init
+    postgres:
+      condition: service_healthy
+    airflow-init:
+      condition: service_completed_successfully
+  logging: &logging
+    options:
+      max-size: 10m
+      max-file: "3"
+
+services:
+  postgres:
+    image: docker.io/library/postgres:16
+    environment:
+      POSTGRES_USER: airflow
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: airflow
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "airflow"]
+      interval: 5s
+      retries: 10
+    restart: unless-stopped
+    logging: *logging
+
+  # Creates or upgrades the database and the admin user, then stops.
+  airflow-init:
+    <<: *airflow
+    command: version
+    environment:
+      <<: *airflow-env
+      _AIRFLOW_DB_MIGRATE: "true"
+      _AIRFLOW_WWW_USER_CREATE: "true"
+      _AIRFLOW_WWW_USER_USERNAME: admin
+      _AIRFLOW_WWW_USER_PASSWORD: ${ADMIN_PASSWORD}
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  airflow-apiserver:
+    <<: *airflow
+    command: api-server
+    ports:
+      - "127.0.0.1:8080:8080"   # reachable only from the VM itself; use infra/open-airflow.sh
+
+  airflow-scheduler:
+    <<: *airflow
+    command: scheduler
+
+  airflow-dag-processor:
+    <<: *airflow
+    command: dag-processor
+
+volumes:
+  postgres:
+  logs:

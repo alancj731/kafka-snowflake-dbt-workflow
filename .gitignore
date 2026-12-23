@@ -1,0 +1,36 @@
+# Secrets
+.env
+.env.*
+!.env.example
+secrets/
+*.p8
+*.pem
+*.key
+*.cert
+
+# .NET
+bin/
+obj/
+TestResults/
+*.user
+.vs/
+
+# dbt
+target/
+logs/
+dbt_packages/
+.user.yml
+
+# Python (Airflow)
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Editors, tools and operating systems
+.idea/
+.vscode/
+.claude/settings.local.json
+.playwright-mcp/
+.DS_Store
+*.swp

@@ -1,0 +1,30 @@
+name: ecommerce
+version: "1.0.0"
+profile: ecommerce
+require-dbt-version: [">=1.10.0", "<3.0.0"]
+
+vars:
+  # Days and hours in reports follow this time zone. Events are stored with UTC times.
+  business_timezone: America/Toronto
+
+models:
+  ecommerce:
+    staging:
+      +schema: STAGING
+      +materialized: incremental   # raw events only grow, so each run handles just the new ones
+    core:
+      +schema: CORE
+      +materialized: table
+    marts:
+      +schema: MARTS
+      +materialized: table
+
+seeds:
+  ecommerce:
+    +schema: STAGING
+    products:
+      +column_types:
+        product_id: number
+        product_name: varchar
+        category: varchar
+        unit_price: number(10, 2)

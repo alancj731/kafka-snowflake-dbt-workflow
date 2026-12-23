@@ -1,0 +1,35 @@
+// Grafana Alloy: asks Kafka how it's doing every minute and sends the numbers to Grafana Cloud.
+// Installed on the Kafka Connect VM by infra/deploy-monitoring.sh.
+
+prometheus.exporter.kafka "kafka" {
+	kafka_uris          = [sys.env("KAFKA_BOOTSTRAP_SERVERS")]
+	kafka_version       = "3.7.0" // the protocol version to speak; Kafka 4 accepts it
+	topics_filter_regex = "^(orders|payments|inventory|shipments)$"
+}
+
+prometheus.scrape "kafka" {
+	targets         = prometheus.exporter.kafka.kafka.targets
+	scrape_interval = "1m"
+	forward_to      = [prometheus.relabel.kafka_only.receiver]
+}
+
+// Leaves out the numbers about this program itself.
+prometheus.relabel "kafka_only" {
+	rule {
+		source_labels = ["__name__"]
+		regex         = "kafka_.*|up"
+		action        = "keep"
+	}
+	forward_to = [prometheus.remote_write.grafana_cloud.receiver]
+}
+
+prometheus.remote_write "grafana_cloud" {
+	endpoint {
+		url = sys.env("GRAFANA_METRICS_URL")
+
+		basic_auth {
+			username      = sys.env("GRAFANA_METRICS_USER")
+			password_file = "/etc/alloy/token"
+		}
+	}
+}

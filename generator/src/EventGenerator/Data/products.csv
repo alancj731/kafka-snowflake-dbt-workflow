@@ -1,0 +1,31 @@
+product_id,product_name,category,unit_price,popularity
+2001,Wireless Earbuds,Electronics,79.99,100
+2002,USB-C Charger 65W,Electronics,39.99,82
+2003,Mechanical Keyboard,Electronics,129.99,45
+2004,4K Webcam,Electronics,109.99,28
+2005,Portable SSD 1TB,Electronics,119.99,52
+2006,Smart Plug 2-Pack,Electronics,27.99,60
+2007,Bluetooth Speaker,Electronics,59.99,48
+2008,Insulated Water Bottle,Kitchen,34.99,90
+2009,Cast Iron Skillet,Kitchen,49.99,38
+2010,Pour-Over Coffee Set,Kitchen,44.99,35
+2011,Chef Knife 8in,Kitchen,64.99,30
+2012,Electric Kettle,Kitchen,54.99,42
+2013,Bamboo Cutting Board,Kitchen,24.99,36
+2014,Merino Wool Socks 3-Pack,Clothing,29.99,75
+2015,Down Winter Jacket,Clothing,249.99,22
+2016,Fleece Hoodie,Clothing,69.99,50
+2017,Knit Toque,Clothing,22.99,58
+2018,Insulated Gloves,Clothing,39.99,40
+2019,Yoga Mat,Sports,45.99,44
+2020,Adjustable Dumbbells,Sports,299.99,12
+2021,Resistance Bands Set,Sports,25.99,46
+2022,Hockey Stick,Sports,89.99,18
+2023,Camping Hammock,Sports,54.99,20
+2024,Desk Lamp,Home,42.99,33
+2025,Throw Blanket,Home,49.99,41
+2026,Scented Candle,Home,19.99,55
+2027,Air Purifier,Home,159.99,16
+2028,Robot Vacuum,Home,329.99,10
+2029,Board Game Classic,Toys,37.99,34
+2030,Building Blocks 500pc,Toys,59.99,37

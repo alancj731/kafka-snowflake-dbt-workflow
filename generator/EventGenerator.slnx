@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="src/EventGenerator/EventGenerator.csproj" />
+  <Project Path="tests/EventGenerator.Tests/EventGenerator.Tests.csproj" />
+</Solution>

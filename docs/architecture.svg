@@ -1,0 +1,130 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 830" role="img" aria-labelledby="t d"
+     font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="17" fill="#334155">
+  <title id="t">Architecture of the real-time e-commerce data platform</title>
+  <desc id="d">Cloud Scheduler starts the event generator every 15 minutes. It sends events to Kafka. Kafka Connect
+    streams them into the RAW schema in Snowflake. dbt builds the STAGING, CORE and MARTS schemas. Airflow runs dbt
+    every hour. Grafana shows sales, data freshness and Kafka metrics.</desc>
+
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0 0 L10 5 L0 10 z" fill="#475569"/>
+    </marker>
+    <style>
+      .zone  { stroke-width: 1.5 }
+      .box   { fill: #ffffff; stroke: #94a3b8; stroke-width: 1.5 }
+      .flow  { fill: none; stroke: #475569; stroke-width: 2.5; marker-end: url(#arrow) }
+      .side  { fill: none; stroke: #475569; stroke-width: 2; stroke-dasharray: 7 5; marker-end: url(#arrow) }
+      .place { font-size: 19px; font-weight: 700 }
+      .name  { font-size: 20px; font-weight: 700; fill: #0f172a }
+      .label { font-size: 17px; font-weight: 600; fill: #334155 }
+      .badge { fill: #1e293b }
+      .num   { font-size: 16px; font-weight: 700; fill: #ffffff; text-anchor: middle }
+      .mid   { text-anchor: middle }
+    </style>
+  </defs>
+
+  <rect x="1" y="1" width="1198" height="828" rx="14" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+
+  <!-- Google Cloud -->
+  <rect class="zone" x="24" y="24" width="1152" height="226" rx="12" fill="#eff6ff" stroke="#93c5fd"/>
+  <text class="place" x="48" y="57" fill="#1d4ed8">Google Cloud</text>
+
+  <rect class="box" x="48" y="76" width="222" height="150" rx="8"/>
+  <text class="name" x="66" y="110">Cloud Scheduler</text>
+  <text x="66" y="142">Starts the generator</text>
+  <text x="66" y="166">every 15 minutes</text>
+
+  <rect class="box" x="342" y="76" width="222" height="150" rx="8"/>
+  <text class="name" x="360" y="110">Event generator</text>
+  <text x="360" y="142">.NET on Cloud Run</text>
+  <text x="360" y="166">Simulates the store</text>
+
+  <rect class="box" x="636" y="76" width="222" height="150" rx="8"/>
+  <text class="name" x="654" y="110">Kafka</text>
+  <text x="654" y="142">4 topics on a VM:</text>
+  <text x="654" y="166">orders, payments,</text>
+  <text x="654" y="190">inventory, shipments</text>
+
+  <rect class="box" x="930" y="76" width="222" height="150" rx="8"/>
+  <text class="name" x="948" y="110">Kafka Connect</text>
+  <text x="948" y="142">Snowflake connector</text>
+  <rect x="944" y="166" width="194" height="44" rx="6" fill="#fff7ed" stroke="#fdba74" stroke-width="1.5"/>
+  <text class="mid" x="1041" y="194">+ Grafana Alloy</text>
+
+  <path class="flow" d="M270 151 H340"/>
+  <path class="flow" d="M564 151 H634"/>
+  <path class="flow" d="M858 151 H928"/>
+
+  <!-- Snowflake -->
+  <rect class="zone" x="24" y="330" width="1072" height="256" rx="12" fill="#ecfeff" stroke="#67e8f9"/>
+  <text class="place" x="48" y="365" fill="#0e7490">Snowflake</text>
+
+  <rect class="box" x="48" y="390" width="208" height="108" rx="8"/>
+  <text class="name" x="66" y="423">RAW</text>
+  <text x="66" y="453">Events as JSON,</text>
+  <text x="66" y="477">exactly as received</text>
+
+  <rect class="box" x="320" y="390" width="208" height="108" rx="8"/>
+  <text class="name" x="338" y="423">STAGING</text>
+  <text x="338" y="453">Typed columns,</text>
+  <text x="338" y="477">no duplicates</text>
+
+  <rect class="box" x="592" y="390" width="208" height="108" rx="8"/>
+  <text class="name" x="610" y="423">CORE</text>
+  <text x="610" y="453">Facts and</text>
+  <text x="610" y="477">dimensions</text>
+
+  <rect class="box" x="864" y="390" width="208" height="108" rx="8"/>
+  <text class="name" x="882" y="423">MARTS</text>
+  <text x="882" y="453">Reports, ready</text>
+  <text x="882" y="477">for dashboards</text>
+
+  <path class="flow" d="M256 444 H318"/>
+  <path class="flow" d="M528 444 H590"/>
+  <path class="flow" d="M800 444 H862"/>
+
+  <rect x="320" y="514" width="752" height="48" rx="8" fill="#ffedd5" stroke="#fb923c" stroke-width="1.5"/>
+  <text x="338" y="544"><tspan font-size="20" font-weight="700" fill="#0f172a">dbt</tspan><tspan dx="12">builds and tests these three layers, inside Snowflake</tspan></text>
+
+  <!-- Kafka Connect to RAW -->
+  <path class="flow" d="M1000 226 V292 H204 V388"/>
+  <rect x="452" y="278" width="296" height="28" fill="#ffffff"/>
+  <text class="label mid" x="600" y="298">streams new events in seconds</text>
+
+  <!-- Airflow -->
+  <path class="flow" d="M376 668 V564"/>
+  <text class="label" x="390" y="634">runs dbt every hour</text>
+  <rect class="box" x="24" y="670" width="408" height="136" rx="8"/>
+  <text class="name" x="42" y="704">Airflow</text>
+  <text x="42" y="740">On its own Google Cloud VM. Each hour:</text>
+  <text x="42" y="764">check for new events, run dbt,</text>
+  <text x="42" y="788">check the reports</text>
+
+  <!-- Power BI -->
+  <path class="side" d="M568 586 V668"/>
+  <rect class="box" x="464" y="670" width="208" height="136" rx="8" stroke-dasharray="7 5"/>
+  <text class="name" x="482" y="704">Power BI</text>
+  <text x="482" y="740">Can read the</text>
+  <text x="482" y="764">same reports</text>
+
+  <!-- Grafana -->
+  <path class="flow" d="M740 586 V668"/>
+  <text class="label" x="754" y="634">sales and data freshness</text>
+  <path class="flow" d="M1126 210 V668"/>
+  <text class="label" x="1112" y="634" text-anchor="end">Kafka metrics</text>
+  <rect class="box" x="704" y="670" width="472" height="136" rx="8"/>
+  <text class="name" x="722" y="704">Grafana Cloud</text>
+  <text x="722" y="740">Dashboards: Sales, Pipeline health, Kafka</text>
+  <text x="722" y="764">Alerts by email when events stop arriving</text>
+  <text x="722" y="788">or loading</text>
+
+  <!-- Numbers: the phases in the README and GUIDE.md -->
+  <g>
+    <circle class="badge" cx="542" cy="98" r="14"/><text class="num" x="542" y="104">1</text>
+    <circle class="badge" cx="836" cy="98" r="14"/><text class="num" x="836" y="104">1</text>
+    <circle class="badge" cx="1130" cy="98" r="14"/><text class="num" x="1130" y="104">2</text>
+    <circle class="badge" cx="1048" cy="538" r="14"/><text class="num" x="1048" y="544">3</text>
+    <circle class="badge" cx="408" cy="694" r="14"/><text class="num" x="408" y="700">4</text>
+    <circle class="badge" cx="1152" cy="694" r="14"/><text class="num" x="1152" y="700">5</text>
+  </g>
+</svg>

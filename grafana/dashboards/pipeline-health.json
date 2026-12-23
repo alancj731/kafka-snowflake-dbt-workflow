@@ -1,0 +1,366 @@
+{
+  "uid": "ecommerce-pipeline-health",
+  "title": "Pipeline health",
+  "description": "Are events arriving, and are the reports up to date?",
+  "tags": [
+    "ecommerce"
+  ],
+  "timezone": "browser",
+  "time": {
+    "from": "now-24h",
+    "to": "now"
+  },
+  "refresh": "15m",
+  "timepicker": {
+    "refresh_intervals": [
+      "15m",
+      "30m",
+      "1h",
+      "2h"
+    ]
+  },
+  "editable": true,
+  "graphTooltip": 1,
+  "schemaVersion": 41,
+  "links": [
+    {
+      "title": "E-commerce dashboards",
+      "type": "dashboards",
+      "tags": [
+        "ecommerce"
+      ],
+      "asDropdown": false,
+      "keepTime": false,
+      "includeVars": false,
+      "targetBlank": false
+    }
+  ],
+  "templating": {
+    "list": []
+  },
+  "annotations": {
+    "list": []
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Time since the newest event was loaded",
+      "description": "The generator runs every 15 minutes, and quiet periods can last a little longer. Over 35 minutes means events have stopped: check the Cloud Run job, then the Kafka VM, then the Kafka Connect VM.",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 18,
+        "h": 5
+      },
+      "datasource": {
+        "type": "grafana-snowflake-datasource",
+        "uid": "snowflake-ecommerce"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-snowflake-datasource",
+            "uid": "snowflake-ecommerce"
+          },
+          "format": 1,
+          "rawSql": "select (select datediff(minute, max(to_timestamp_ntz(RECORD_METADATA:SnowflakeConnectorPushTime::number, 3)), sysdate()) from ECOMMERCE_DW.RAW.ORDERS) as \"Orders\",\n       (select datediff(minute, max(to_timestamp_ntz(RECORD_METADATA:SnowflakeConnectorPushTime::number, 3)), sysdate()) from ECOMMERCE_DW.RAW.PAYMENTS) as \"Payments\",\n       (select datediff(minute, max(to_timestamp_ntz(RECORD_METADATA:SnowflakeConnectorPushTime::number, 3)), sysdate()) from ECOMMERCE_DW.RAW.INVENTORY) as \"Inventory\",\n       (select datediff(minute, max(to_timestamp_ntz(RECORD_METADATA:SnowflakeConnectorPushTime::number, 3)), sysdate()) from ECOMMERCE_DW.RAW.SHIPMENTS) as \"Shipments\""
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "m",
+          "decimals": 0,
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "#0aac23"
+              },
+              {
+                "value": 25,
+                "color": "#fbb315"
+              },
+              {
+                "value": 35,
+                "color": "#dc3c3d"
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "wideLayout": false,
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "textMode": "value_and_name",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "vertical"
+      }
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Time since dbt rebuilt the reports",
+      "description": "Airflow runs dbt at 5 past every hour. Over 70 minutes means a run was missed or failed: look at ecommerce_pipeline in Airflow.",
+      "gridPos": {
+        "x": 18,
+        "y": 0,
+        "w": 6,
+        "h": 5
+      },
+      "datasource": {
+        "type": "grafana-snowflake-datasource",
+        "uid": "snowflake-ecommerce"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-snowflake-datasource",
+            "uid": "snowflake-ecommerce"
+          },
+          "format": 1,
+          "rawSql": "select datediff(minute, created, current_timestamp()) as \"Reports\"\nfrom ECOMMERCE_DW.INFORMATION_SCHEMA.TABLES\nwhere table_schema = 'MARTS' and table_name = 'MART_DAILY_SALES'"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "m",
+          "decimals": 0,
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "#0aac23"
+              },
+              {
+                "value": 70,
+                "color": "#fbb315"
+              },
+              {
+                "value": 130,
+                "color": "#dc3c3d"
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "wideLayout": false,
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "textMode": "value_and_name",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Events per hour, by when they happened",
+      "description": "Each event is counted once, even if it was sent twice. An empty hour means events are missing. The first and last bars cover only part of an hour.",
+      "gridPos": {
+        "x": 0,
+        "y": 5,
+        "w": 24,
+        "h": 10
+      },
+      "datasource": {
+        "type": "grafana-snowflake-datasource",
+        "uid": "snowflake-ecommerce"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-snowflake-datasource",
+            "uid": "snowflake-ecommerce"
+          },
+          "format": 0,
+          "rawSql": "with events as (\n     select 'Orders' as topic, RECORD_CONTENT:event_id::string as event_id, convert_timezone('UTC', RECORD_CONTENT:event_time::timestamp_tz)::timestamp_ntz as event_time from ECOMMERCE_DW.RAW.ORDERS\n     union all select 'Payments' as topic, RECORD_CONTENT:event_id::string as event_id, convert_timezone('UTC', RECORD_CONTENT:event_time::timestamp_tz)::timestamp_ntz as event_time from ECOMMERCE_DW.RAW.PAYMENTS\n     union all select 'Inventory' as topic, RECORD_CONTENT:event_id::string as event_id, convert_timezone('UTC', RECORD_CONTENT:event_time::timestamp_tz)::timestamp_ntz as event_time from ECOMMERCE_DW.RAW.INVENTORY\n     union all select 'Shipments' as topic, RECORD_CONTENT:event_id::string as event_id, convert_timezone('UTC', RECORD_CONTENT:event_time::timestamp_tz)::timestamp_ntz as event_time from ECOMMERCE_DW.RAW.SHIPMENTS\n)\nselect date_trunc('hour', event_time) as time,\n       count(distinct iff(topic = 'Orders', event_id, null)) as \"Orders\",\n       count(distinct iff(topic = 'Payments', event_id, null)) as \"Payments\",\n       count(distinct iff(topic = 'Inventory', event_id, null)) as \"Inventory\",\n       count(distinct iff(topic = 'Shipments', event_id, null)) as \"Shipments\"\nfrom events\nwhere $__timeFilter(event_time)\ngroup by 1\norder by 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "locale",
+          "min": 0,
+          "decimals": 0,
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 85,
+            "lineWidth": 0,
+            "barAlignment": 0,
+            "barWidthFactor": 0.7,
+            "showPoints": "never",
+            "axisBorderShow": false,
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Orders"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#338ced"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Payments"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#e76624"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Inventory"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#00a888"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Shipments"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#d28e05"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 4,
+      "type": "table",
+      "title": "Events in Snowflake",
+      "description": "Everything loaded so far, whatever the time range. Duplicates are normal after a retry or a backfill: dbt removes them.",
+      "gridPos": {
+        "x": 0,
+        "y": 15,
+        "w": 24,
+        "h": 6
+      },
+      "datasource": {
+        "type": "grafana-snowflake-datasource",
+        "uid": "snowflake-ecommerce"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-snowflake-datasource",
+            "uid": "snowflake-ecommerce"
+          },
+          "format": 1,
+          "rawSql": "with events as (\n     select 'Orders' as topic, RECORD_CONTENT:event_id::string as event_id, convert_timezone('UTC', RECORD_CONTENT:event_time::timestamp_tz)::timestamp_ntz as event_time, to_timestamp_ntz(RECORD_METADATA:SnowflakeConnectorPushTime::number, 3) as loaded_at from ECOMMERCE_DW.RAW.ORDERS\n     union all select 'Payments' as topic, RECORD_CONTENT:event_id::string as event_id, convert_timezone('UTC', RECORD_CONTENT:event_time::timestamp_tz)::timestamp_ntz as event_time, to_timestamp_ntz(RECORD_METADATA:SnowflakeConnectorPushTime::number, 3) as loaded_at from ECOMMERCE_DW.RAW.PAYMENTS\n     union all select 'Inventory' as topic, RECORD_CONTENT:event_id::string as event_id, convert_timezone('UTC', RECORD_CONTENT:event_time::timestamp_tz)::timestamp_ntz as event_time, to_timestamp_ntz(RECORD_METADATA:SnowflakeConnectorPushTime::number, 3) as loaded_at from ECOMMERCE_DW.RAW.INVENTORY\n     union all select 'Shipments' as topic, RECORD_CONTENT:event_id::string as event_id, convert_timezone('UTC', RECORD_CONTENT:event_time::timestamp_tz)::timestamp_ntz as event_time, to_timestamp_ntz(RECORD_METADATA:SnowflakeConnectorPushTime::number, 3) as loaded_at from ECOMMERCE_DW.RAW.SHIPMENTS\n)\nselect topic                              as \"Topic\",\n       count(*)                           as \"Events\",\n       count(*) - count(distinct event_id) as \"Duplicates\",\n       max(event_time)                    as \"Newest event happened\",\n       max(loaded_at)                     as \"Newest event loaded\"\nfrom events\ngroup by topic\norder by 2 desc"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "locale",
+          "decimals": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Newest event happened"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "dateTimeAsLocal"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Newest event loaded"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "dateTimeAsLocal"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      }
+    }
+  ]
+}

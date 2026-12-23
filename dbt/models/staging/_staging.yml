@@ -1,0 +1,78 @@
+version: 2
+
+models:
+  - name: stg_orders
+    description: Order events, one row per event.
+    columns:
+      - name: event_id
+        data_tests:
+          - unique
+          - not_null
+      - name: event_type
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [order_created, order_cancelled]
+      - name: event_time
+        data_tests:
+          - not_null
+      - name: order_id
+        data_tests:
+          - not_null
+
+  - name: stg_payments
+    description: Payment events, one row per event.
+    columns:
+      - name: event_id
+        data_tests:
+          - unique
+          - not_null
+      - name: event_type
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [payment_succeeded, payment_failed]
+      - name: event_time
+        data_tests:
+          - not_null
+      - name: amount
+        data_tests:
+          - not_null
+
+  - name: stg_inventory
+    description: Stock movements, one row per event.
+    columns:
+      - name: event_id
+        data_tests:
+          - unique
+          - not_null
+      - name: event_type
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [stock_initialized, stock_reserved, stock_released, stock_restocked]
+      - name: event_time
+        data_tests:
+          - not_null
+      - name: quantity_change
+        data_tests:
+          - not_null
+
+  - name: stg_shipments
+    description: Shipment events, one row per event.
+    columns:
+      - name: event_id
+        data_tests:
+          - unique
+          - not_null
+      - name: event_type
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [shipment_created, shipment_delayed, shipment_delivered]
+      - name: event_time
+        data_tests:
+          - not_null
+      - name: shipment_id
+        data_tests:
+          - not_null

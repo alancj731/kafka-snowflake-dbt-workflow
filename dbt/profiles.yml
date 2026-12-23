@@ -1,0 +1,13 @@
+# For running inside Snowflake, where you are already logged in: no account, user or password here.
+ecommerce:
+  target: dev
+  outputs:
+    dev:
+      type: snowflake
+      account: not needed
+      user: not needed
+      role: DBT_ROLE
+      warehouse: ECOMMERCE_WH
+      database: ECOMMERCE_DW
+      schema: STAGING
+      threads: 4
