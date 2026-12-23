@@ -15,7 +15,7 @@ with **dbt**, orchestrated by **Airflow** and monitored in **Grafana**.
 | 3 | dbt inside Snowflake: staging, core, marts, tests | Running, every hour |
 | 4 | Airflow on its own VM: checks for new events, runs dbt, checks the reports | Running |
 | 5 | Grafana: dashboards for sales, pipeline health and Kafka; alerts by email | Running |
-| 6 | GitHub Actions: tests every change, then deploys dbt, the generator, the Airflow workflow and the dashboards | In progress |
+| 6 | GitHub Actions: tests every change, then deploys dbt, the generator, the Airflow workflow and the dashboards | Running |
 
 ## Architecture
 
@@ -57,6 +57,8 @@ deliveries and low stock.
 
 GitHub Actions tests every push and pull request. On `main`, it then deploys the parts that changed since the last
 successful run, and only if every test passed.
+
+![A run in GitHub Actions: four tests, then a check of what changed, then the deploys](docs/screenshots/ci-cd.png)
 
 | Part | Tested by | Deployed by |
 |---|---|---|
