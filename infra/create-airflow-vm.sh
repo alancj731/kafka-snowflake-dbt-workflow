@@ -3,15 +3,17 @@
 # create-snowflake-key.sh first. Safe to run again: it sends the current airflow/ folder and restarts the VM.
 #
 #   infra/create-airflow-vm.sh
+#   infra/create-airflow-vm.sh --files-only   # only send airflow/, without a restart; GitHub Actions uses this
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 [[ -f .env ]] || { echo "No .env file. Run: cp .env.example .env, then fill it in." >&2; exit 1; }
 set -a; source .env; set +a
-for name in GCP_PROJECT GCP_REGION SNOWFLAKE_ACCOUNT; do
+needed=(GCP_PROJECT GCP_REGION)
+[[ "${1:-}" == --files-only ]] || needed+=(SNOWFLAKE_ACCOUNT)
+for name in "${needed[@]}"; do
   [[ -n "${!name:-}" ]] || { echo "$name is empty in .env" >&2; exit 1; }
 done
-[[ -s secrets/snowflake_airflow_key.p8 ]] || { echo "Run infra/create-snowflake-key.sh first." >&2; exit 1; }
 
 VM=airflow-winnipeg-datafan
 MACHINE_TYPE=e2-medium       # 4 GB of memory, the least Airflow recommends
@@ -26,6 +28,40 @@ step() { printf '\n==> %s\n' "$*"; }
 # A new service account takes a few seconds to become visible to IAM.
 retry() { for _ in {1..6}; do "$@" >/dev/null && return; sleep 5; done; "$@" >/dev/null; }
 
+files=$(mktemp)
+trap 'rm -f "$files"' EXIT
+tar cz --exclude __pycache__ -C airflow docker-compose.yaml dags | base64 -w0 > "$files"
+FROM_FILE=startup-script=infra/airflow-vm-startup.sh,airflow-files=$files
+
+if [[ "${1:-}" == --files-only ]]; then
+  step "Send the files (the VM keeps them for its next restart too)"
+  gc compute instances add-metadata "$VM" --zone "$ZONE" --metadata-from-file "$FROM_FILE"
+
+  # The startup script puts the files in place and restarts only the containers whose settings changed. Its output stays
+  # on the VM, because the logs of GitHub Actions are public.
+  step "Put them in place and wait until Airflow is healthy"
+  on_vm=$(cat <<'END'
+set -euo pipefail
+attribute() { curl -sf -H 'Metadata-Flavor: Google' "http://metadata.google.internal/computeMetadata/v1/instance/attributes/$1"; }
+for _ in {1..12}; do
+  [[ "$(attribute airflow-files | sha256sum)" == "$SENT" ]] && break
+  sleep 5
+done
+[[ "$(attribute airflow-files | sha256sum)" == "$SENT" ]] || { echo "The VM did not receive the files." >&2; exit 1; }
+script=$(attribute startup-script)
+sudo bash -c "exec &> /var/log/airflow-deploy.log; $script"
+END
+)
+  if ! gc compute ssh "$VM" --zone "$ZONE" --tunnel-through-iap --ssh-key-expire-after=30m \
+    --command "SENT='$(sha256sum < "$files")'; $on_vm"; then
+    echo "Failed. Unless the reason is above, it is on the VM, in /var/log/airflow-deploy.log" >&2
+    exit 1
+  fi
+  echo "Airflow is healthy. It reads changed workflows within a few minutes."
+  exit 0
+fi
+
+[[ -s secrets/snowflake_airflow_key.p8 ]] || { echo "Run infra/create-snowflake-key.sh first." >&2; exit 1; }
 exists compute networks describe "$NETWORK" || { echo "Run infra/create-kafka-vm.sh first." >&2; exit 1; }
 
 step "Service account (may only read the two secrets below)"
@@ -54,14 +90,10 @@ exists compute firewall-rules describe "$NETWORK-ssh-airflow" ||
     --allow tcp:22 --source-ranges 35.235.240.0/20 --target-tags airflow
 
 step "VM $VM ($MACHINE_TYPE, $ZONE)"
-files=$(mktemp)
-trap 'rm -f "$files"' EXIT
-tar cz --exclude __pycache__ -C airflow docker-compose.yaml dags | base64 -w0 > "$files"
 SECRETS=projects/$GCP_PROJECT/secrets
 METADATA=enable-oslogin=TRUE,snowflake-account=$SNOWFLAKE_ACCOUNT
 METADATA+=,snowflake-key-secret=$SECRETS/snowflake-airflow-key,admin-password-secret=$SECRETS/airflow-admin-password
-SETTINGS=(--metadata "$METADATA"
-          --metadata-from-file "startup-script=infra/airflow-vm-startup.sh,airflow-files=$files")
+SETTINGS=(--metadata "$METADATA" --metadata-from-file "$FROM_FILE")
 if exists compute instances describe "$VM" --zone "$ZONE"; then
   gc compute instances add-metadata "$VM" --zone "$ZONE" "${SETTINGS[@]}"
   gc compute instances stop "$VM" --zone "$ZONE"

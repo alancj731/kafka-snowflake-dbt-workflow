@@ -32,7 +32,9 @@ source_json() {
                database: "ECOMMERCE_DW", schema: "MARTS", authType: "keypair", timeInterval: "1m"},
     secureJsonData: {privateKey: $key}}'
 }
-if exists "/api/datasources/uid/$SOURCE"; then
+if [[ ! -s secrets/snowflake_grafana_key.p8 ]]; then
+  echo "  No key in secrets/, so the existing connection stays as it is"   # GitHub Actions doesn't have the key
+elif exists "/api/datasources/uid/$SOURCE"; then
   source_json | api PUT "/api/datasources/uid/$SOURCE" > /dev/null
 else
   source_json | api POST /api/datasources > /dev/null

@@ -3,6 +3,7 @@
 # Reads .env. Safe to run again: it creates what is missing and updates the rest.
 #
 #   infra/deploy-generator.sh
+#   infra/deploy-generator.sh --image-only   # only replace the program; GitHub Actions uses this
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -61,6 +62,29 @@ ensure_secret() {            # name, value. Adds a version only when the value c
     --member "serviceAccount:$RUNTIME_SA" --role roles/secretmanager.secretAccessor
 }
 
+build_and_push() {
+  step "Build and push the image"
+  "$ENGINE" build --platform linux/amd64 -t "$IMAGE" generator/
+  gc auth print-access-token | "$ENGINE" login -u oauth2accesstoken --password-stdin "$REGISTRY"
+  "$ENGINE" push "$IMAGE"
+}
+
+# The job's settings, its login and the schedule stay as they are.
+if [[ "${1:-}" == --image-only ]]; then
+  previous=$(gc run jobs describe "$JOB" --region "$GCP_REGION" \
+    --format 'value(spec.template.spec.template.spec.containers[0].image)')
+  build_and_push
+  step "Update the Cloud Run job"
+  gc run jobs update "$JOB" --region "$GCP_REGION" --image "$IMAGE"
+  step "Check that it starts and can reach Kafka (it creates topics that are missing, and sends no events)"
+  if ! gc run jobs execute "$JOB" --region "$GCP_REGION" --args=--create-topics --wait; then
+    echo "The check failed. Going back to the previous image: $previous" >&2
+    gc run jobs update "$JOB" --region "$GCP_REGION" --image "$previous"
+    exit 1
+  fi
+  exit 0
+fi
+
 step "Enable APIs"
 gc services enable run.googleapis.com artifactregistry.googleapis.com \
   secretmanager.googleapis.com cloudscheduler.googleapis.com
@@ -77,12 +101,9 @@ done
 SECRET_FLAGS=(--clear-secrets)
 [[ -z "$secret_env" ]] || SECRET_FLAGS=(--set-secrets "$secret_env")
 
-step "Build and push the image"
 gc artifacts repositories describe "$REPO" --location "$GCP_REGION" >/dev/null 2>&1 ||
   gc artifacts repositories create "$REPO" --location "$GCP_REGION" --repository-format docker
-"$ENGINE" build --platform linux/amd64 -t "$IMAGE" generator/
-gc auth print-access-token | "$ENGINE" login -u oauth2accesstoken --password-stdin "$REGISTRY"
-"$ENGINE" push "$IMAGE"
+build_and_push
 
 step "Deploy the Cloud Run job"
 gc run jobs deploy "$JOB" --region "$GCP_REGION" --image "$IMAGE" \

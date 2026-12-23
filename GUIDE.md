@@ -5,7 +5,7 @@
 - [Phase 3: dbt inside Snowflake](#phase-3-dbt-inside-snowflake)
 - [Phase 4: Airflow](#phase-4-airflow)
 - [Phase 5: Grafana](#phase-5-grafana)
-- [Phase 6: the plan](#phase-6-the-plan)
+- [Phase 6: CI/CD](#phase-6-cicd)
 - [Costs](#costs)
 
 > Snowflake's trial lasts 30 days from sign-up. Phase 1 doesn't need it, so sign up when you reach Phase 2.
@@ -335,9 +335,43 @@ generator, and the alert follows about 10 minutes later. `sudo docker start kafk
 
 ---
 
-## Phase 6: the plan
+## Phase 6: CI/CD
 
-**CI/CD.** Test the generator, validate dbt, and deploy from GitHub Actions.
+`.github/workflows/ci-cd.yml` tests every push and pull request. On `main`, it then deploys what changed since the last
+successful run:
+
+| Changed | What GitHub Actions runs |
+|---|---|
+| `generator/` (not its tests) | `infra/deploy-generator.sh --image-only`: replaces the program, not the job's settings or schedule |
+| `airflow/` | `infra/create-airflow-vm.sh --files-only`: sends the files without restarting the VM |
+| `grafana/` | `infra/deploy-grafana.sh` |
+
+**dbt is only tested.** Deploy it by hand, as in Phase 3. If a generator change adds or renames event fields, deploy dbt
+first. The test doesn't connect to Snowflake, so mistakes in the SQL itself only show up when dbt runs there.
+
+**Set it up (once)**
+
+1. Phases 1 to 5 have to be deployed already. Install the [GitHub CLI](https://cli.github.com) and run `gh auth login`.
+2. Under `<GRAFANA_URL>/org/serviceaccounts`, open your service account, add a second token called `github`, and save it as
+   `secrets/grafana_github_token`. With its own token, you can cut GitHub off without affecting your computer.
+3. Give GitHub access. The script creates a Google Cloud account that only this repository's `main` branch can use, and
+   saves the Grafana token in a GitHub environment called `production`:
+   ```bash
+   infra/setup-github-deploy.sh
+   ```
+4. Wait about 5 minutes for the permissions to work, then push to `main`. The first run deploys all three parts.
+
+✅ **Checkpoint:** every job is green under **Actions** on GitHub.
+
+**Operate**
+
+- **Deploy everything again:** Actions → CI/CD → **Run workflow**.
+- **Undo a bad change:** `git revert <commit>`, then push. That deploys the previous version again.
+- **A deploy failed:** open the job to see why. For Airflow, the reason is on its VM, in `/var/log/airflow-deploy.log`, because
+  the logs on GitHub are public.
+- **Changes made by hand in Grafana** to these dashboards and alerts are lost at the next deploy, as in Phase 5.
+- **Cut off GitHub's access:** delete the `github` token in Grafana, and run
+  `gcloud iam service-accounts disable github-deployer@<project>.iam.gserviceaccount.com`.
 
 ---
 
@@ -354,6 +388,7 @@ Checked December 2026.
 | Kafka VM's public IP address | Removed after setup | $0 (otherwise $0.005 an hour, about $3.65 a month) |
 | Kafka Connect VM | `e2-small`, 20 GB disk, public IP address | About $17 a month if it always runs: $12.23 + $0.80 + $3.65. Stopped, only the disk is charged |
 | Airflow VM | `e2-medium`, 30 GB balanced disk, public IP address | About $31 a month if it always runs: $24.46 + $3 + $3.65. Stopped, only the disk is charged |
+| GitHub Actions | A few minutes per push | Free for public repositories |
 | Snowflake | 24 dbt runs a day of about 20 seconds, plus a minute before the warehouse pauses | About 16 credits a month from the trial; the limit is set to 40 |
 
 Every deploy pushes a new image to Artifact Registry, so delete old ones now and then. Pause the schedule when you

@@ -1,0 +1,193 @@
+# Tests every change. On main, it then deploys the parts that changed. dbt is tested here, but deployed by hand (GUIDE.md).
+# One-time setup for the deploys: infra/setup-github-deploy.sh
+name: CI/CD
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:   # the "Run workflow" button: deploys everything
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash   # unlike the default, this also stops when a command inside a pipe fails
+
+jobs:
+  # ---------- Tests: no secrets, so they are safe to run for anyone's pull request ----------
+
+  test-generator:
+    name: Test generator
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - name: Unit tests
+        working-directory: generator
+        run: dotnet test --solution EventGenerator.slnx
+      - name: Build the image and print 10 minutes of events
+        run: |
+          docker build -t event-generator generator/
+          docker run --rm -e SIMULATION_START=2026-12-01T00:00:00Z event-generator --dry-run | tail -n 5
+
+  test-dbt:
+    name: Test dbt project
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Install the dbt version that Snowflake runs
+        run: |
+          version=$(sed -n "s/.*DEFAULT_DBT_VERSION = '\(.*\)'.*/\1/p" sql/setup_dbt.sql)
+          pip install --quiet "dbt-core==$version" dbt-snowflake
+      - name: Check models, references and settings (doesn't connect to Snowflake)
+        working-directory: dbt
+        run: dbt parse --profiles-dir . --warn-error
+
+  test-airflow:
+    name: Test Airflow workflow
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check the Compose file
+        env: { POSTGRES_PASSWORD: x, FERNET_KEY: x, API_SECRET_KEY: x, JWT_SECRET: x, SNOWFLAKE_ACCOUNT: x, ADMIN_PASSWORD: x }
+        run: docker compose -f airflow/docker-compose.yaml config --quiet
+      - name: Load the workflow in the Airflow version that runs it
+        run: |
+          image=$(sed -n 's/^ *image: *\([^ ]*apache\/airflow[^ ]*\).*/\1/p' airflow/docker-compose.yaml)
+          docker run --rm -v "$PWD/airflow/dags:/opt/airflow/dags:ro" -e AIRFLOW__CORE__LOAD_EXAMPLES=false \
+            --entrypoint bash "$image" -ec '
+              airflow db migrate > /dev/null 2>&1
+              airflow dags reserialize > /dev/null
+              airflow dags list-import-errors
+              airflow dags list | grep ecommerce_pipeline'
+
+  test-scripts:
+    name: Test scripts and settings
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Shell scripts
+        # SC2337: a warning about "grep -q" that can't matter for the one line of output it reads here.
+        run: |
+          docker run --rm -v "$PWD:/mnt:ro" docker.io/koalaman/shellcheck:v0.12.0 \
+            --external-sources --exclude SC2337 infra/*.sh connect/entrypoint.sh
+      - name: Grafana and Kafka Connect settings are valid JSON
+        run: jq empty grafana/dashboards/*.json grafana/alerts/*.json connect/*.json
+
+  # ---------- Deploys: only on main, only after every test passed ----------
+
+  changes:
+    name: Find what changed
+    needs: [test-generator, test-dbt, test-airflow, test-scripts]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      generator: ${{ steps.compare.outputs.generator }}
+      grafana: ${{ steps.compare.outputs.grafana }}
+      airflow: ${{ steps.compare.outputs.airflow }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Compare with the last run that succeeded
+        id: compare
+        env:
+          GH_TOKEN: ${{ github.token }}
+        # Not with the last push: a change whose tests failed still has to be deployed once they are fixed.
+        run: |
+          last=$(gh run list --workflow ci-cd.yml --branch main --status success --limit 50 --json headSha,event \
+            --jq '[.[] | select(.event != "pull_request")][0].headSha // empty')
+          echo "Last successful run: ${last:-none, so everything is deployed}"
+          changed() {   # name, paths. Also true when the last commit no longer exists.
+            local answer=true
+            if [[ "$GITHUB_EVENT_NAME" != workflow_dispatch && -n "$last" ]] && git diff --quiet "$last" HEAD -- "${@:2}"; then
+              answer=false
+            fi
+            echo "$1=$answer" | tee -a "$GITHUB_OUTPUT"
+          }
+          changed generator generator ':!generator/tests'
+          changed grafana grafana
+          changed airflow airflow infra/airflow-vm-startup.sh
+
+  deploy-generator:
+    name: Deploy generator
+    needs: changes
+    if: needs.changes.outputs.generator == 'true'
+    runs-on: ubuntu-latest
+    environment: production
+    concurrency: deploy-generator
+    permissions:
+      contents: read
+      id-token: write   # lets the run prove to Google Cloud who it is
+    steps:
+      - uses: actions/checkout@v7
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ secrets.GCP_IDENTITY_PROVIDER }}
+          service_account: github-deployer@${{ secrets.GCP_PROJECT }}.iam.gserviceaccount.com
+      - uses: google-github-actions/setup-gcloud@v3
+      - name: Deploy to Cloud Run
+        env:
+          GCP_PROJECT: ${{ secrets.GCP_PROJECT }}
+        run: |
+          { cat .env.example; echo "GCP_PROJECT=${GCP_PROJECT:?secret is missing}"; } > .env
+          infra/deploy-generator.sh --image-only
+
+  deploy-airflow:
+    name: Deploy Airflow workflow
+    needs: changes
+    if: needs.changes.outputs.airflow == 'true'
+    runs-on: ubuntu-latest
+    environment: production
+    concurrency: deploy-airflow
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ secrets.GCP_IDENTITY_PROVIDER }}
+          service_account: github-deployer@${{ secrets.GCP_PROJECT }}.iam.gserviceaccount.com
+      - uses: google-github-actions/setup-gcloud@v3
+      - name: Send it to the Airflow VM
+        env:
+          GCP_PROJECT: ${{ secrets.GCP_PROJECT }}
+        run: |
+          { cat .env.example; echo "GCP_PROJECT=${GCP_PROJECT:?secret is missing}"; } > .env
+          infra/create-airflow-vm.sh --files-only
+
+  deploy-grafana:
+    name: Deploy Grafana dashboards and alerts
+    needs: changes
+    if: needs.changes.outputs.grafana == 'true'
+    runs-on: ubuntu-latest
+    environment: production
+    concurrency: deploy-grafana
+    steps:
+      - uses: actions/checkout@v7
+      - name: Upload to Grafana Cloud
+        env:
+          GRAFANA_URL: ${{ secrets.GRAFANA_URL }}
+          GRAFANA_TOKEN: ${{ secrets.GRAFANA_TOKEN }}
+          ALERT_EMAIL: ${{ secrets.ALERT_EMAIL }}
+        run: |
+          umask 077
+          mkdir -p secrets
+          printf %s "${GRAFANA_TOKEN:?secret is missing}" > secrets/grafana_token
+          {
+            cat .env.example
+            echo "GRAFANA_URL=${GRAFANA_URL:?secret is missing}"
+            echo "ALERT_EMAIL=${ALERT_EMAIL:?secret is missing}"   # without it, the alerts would stop sending email
+          } > .env
+          infra/deploy-grafana.sh

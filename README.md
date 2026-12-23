@@ -1,5 +1,7 @@
 # Real-Time E-commerce Data Platform
 
+[![CI/CD](https://github.com/alancj731/kafka-snowflake-dbt-workflow/actions/workflows/ci-cd.yml/badge.svg?branch=main)](https://github.com/alancj731/kafka-snowflake-dbt-workflow/actions/workflows/ci-cd.yml)
+
 A data platform for a simulated online store. A **.NET** generator on **Google Cloud Run** sends orders,
 payments, stock changes and shipments to **Kafka** every 15 minutes. They land in **Snowflake**, are modelled
 with **dbt**, orchestrated by **Airflow** and monitored in **Grafana**.
@@ -13,7 +15,7 @@ with **dbt**, orchestrated by **Airflow** and monitored in **Grafana**.
 | 3 | dbt inside Snowflake: staging, core, marts, tests | Running, every hour |
 | 4 | Airflow on its own VM: checks for new events, runs dbt, checks the reports | Running |
 | 5 | Grafana: dashboards for sales, pipeline health and Kafka; alerts by email | Running |
-| 6 | GitHub Actions CI/CD | Planned |
+| 6 | GitHub Actions: tests every change, then deploys the generator, the Airflow workflow and the dashboards | In progress |
 
 ## Architecture
 
@@ -51,6 +53,22 @@ deliveries and low stock.
 
 ![The ecommerce_pipeline workflow in Airflow](docs/screenshots/airflow.png)
 
+## CI/CD
+
+GitHub Actions tests every push and pull request. On `main`, it then deploys the parts that changed since the last
+successful run, and only if every test passed.
+
+| Part | Tested by | Deployed by |
+|---|---|---|
+| Generator | Unit tests, then building the image and a dry run | GitHub Actions, to Cloud Run. If the new version can't start or reach Kafka, the previous one goes back |
+| Airflow workflow | Loading it in the Airflow version that runs it | GitHub Actions, without restarting the VM |
+| Grafana dashboards and alerts | Checking the JSON | GitHub Actions |
+| dbt project | `dbt parse`, with the version that Snowflake runs | By hand, in Snowflake |
+| Scripts | ShellCheck | |
+
+GitHub holds no Google Cloud key: each run proves who it is with a short-lived token, which Google only accepts from this
+repository's `main` branch. The workflow is in [`.github/workflows/ci-cd.yml`](.github/workflows/ci-cd.yml).
+
 ## The generator
 
 Each run starts from nothing, yet an order placed on Monday has to ship on Tuesday and arrive on Friday. The
@@ -85,6 +103,7 @@ late more often than others.
 ## Repository
 
 ```
+.github/workflows/ci-cd.yml    tests every change and deploys from main
 generator/
   src/EventGenerator/          the console app
     Simulation/                the store: orders, payments, stock, shipping
@@ -117,4 +136,5 @@ infra/
   deploy-grafana.sh            connects Grafana to Snowflake, uploads the dashboards and alerts
   deploy-monitoring.sh         installs the Kafka monitoring on the Kafka Connect VM
   deploy-generator.sh          Cloud Run job + Cloud Scheduler
+  setup-github-deploy.sh       lets GitHub Actions deploy, without a Google Cloud key
 ```
