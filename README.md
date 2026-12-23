@@ -15,7 +15,7 @@ with **dbt**, orchestrated by **Airflow** and monitored in **Grafana**.
 | 3 | dbt inside Snowflake: staging, core, marts, tests | Running, every hour |
 | 4 | Airflow on its own VM: checks for new events, runs dbt, checks the reports | Running |
 | 5 | Grafana: dashboards for sales, pipeline health and Kafka; alerts by email | Running |
-| 6 | GitHub Actions: tests every change, then deploys the generator, the Airflow workflow and the dashboards | In progress |
+| 6 | GitHub Actions: tests every change, then deploys dbt, the generator, the Airflow workflow and the dashboards | In progress |
 
 ## Architecture
 
@@ -63,11 +63,11 @@ successful run, and only if every test passed.
 | Generator | Unit tests, then building the image and a dry run | GitHub Actions, to Cloud Run. If the new version can't start or reach Kafka, the previous one goes back |
 | Airflow workflow | Loading it in the Airflow version that runs it | GitHub Actions, without restarting the VM |
 | Grafana dashboards and alerts | Checking the JSON | GitHub Actions |
-| dbt project | `dbt parse`, with the version that Snowflake runs | By hand, in Snowflake |
+| dbt project | `dbt parse` finds broken references and settings, without connecting to Snowflake | GitHub Actions, to Snowflake. Airflow's next hourly run uses it |
 | Scripts | ShellCheck | |
 
-GitHub holds no Google Cloud key: each run proves who it is with a short-lived token, which Google only accepts from this
-repository's `main` branch. The workflow is in [`.github/workflows/ci-cd.yml`](.github/workflows/ci-cd.yml).
+GitHub holds no Google Cloud or Snowflake key: each run proves who it is with a short-lived token, which they only accept
+from this repository's `main` branch. The workflow is in [`.github/workflows/ci-cd.yml`](.github/workflows/ci-cd.yml).
 
 ## The generator
 
@@ -118,6 +118,7 @@ sql/setup_dbt.sql              role that dbt runs with
 sql/schedule_dbt.sql           runs dbt every hour without Airflow
 sql/setup_airflow.sql          login that Airflow uses
 sql/setup_grafana.sql          read-only login that Grafana uses
+sql/setup_github.sql           login that GitHub Actions deploys dbt with, without a key
 airflow/                       Airflow workflow and Docker Compose file
 grafana/                       Grafana dashboards and alerts
 monitoring/config.alloy        reads Kafka's numbers and sends them to Grafana

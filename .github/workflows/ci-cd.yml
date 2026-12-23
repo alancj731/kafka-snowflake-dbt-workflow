@@ -1,5 +1,5 @@
-# Tests every change. On main, it then deploys the parts that changed. dbt is tested here, but deployed by hand (GUIDE.md).
-# One-time setup for the deploys: infra/setup-github-deploy.sh
+# Tests every change. On main, it then deploys the parts that changed.
+# One-time setup for the deploys: infra/setup-github-deploy.sh and sql/setup_github.sql
 name: CI/CD
 
 on:
@@ -74,10 +74,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Shell scripts
-        # SC2337: a warning about "grep -q" that can't matter for the one line of output it reads here.
+        # SC1091: .env isn't in the repository. SC2337: about "grep -q", can't matter for the one line it reads here.
         run: |
           docker run --rm -v "$PWD:/mnt:ro" docker.io/koalaman/shellcheck:v0.12.0 \
-            --external-sources --exclude SC2337 infra/*.sh connect/entrypoint.sh
+            --external-sources --exclude SC1091,SC2337 infra/*.sh connect/entrypoint.sh
       - name: Grafana and Kafka Connect settings are valid JSON
         run: jq empty grafana/dashboards/*.json grafana/alerts/*.json connect/*.json
 
@@ -92,6 +92,7 @@ jobs:
       contents: read
       actions: read
     outputs:
+      dbt: ${{ steps.compare.outputs.dbt }}
       generator: ${{ steps.compare.outputs.generator }}
       grafana: ${{ steps.compare.outputs.grafana }}
       airflow: ${{ steps.compare.outputs.airflow }}
@@ -115,14 +116,44 @@ jobs:
             fi
             echo "$1=$answer" | tee -a "$GITHUB_OUTPUT"
           }
+          changed dbt dbt
           changed generator generator ':!generator/tests'
           changed grafana grafana
           changed airflow airflow infra/airflow-vm-startup.sh
 
+  deploy-dbt:
+    name: Deploy dbt project
+    needs: changes
+    if: needs.changes.outputs.dbt == 'true'
+    runs-on: ubuntu-latest
+    environment: production
+    concurrency: deploy-dbt
+    permissions:
+      contents: read
+      id-token: write   # lets the run prove to Snowflake who it is
+    steps:
+      - uses: actions/checkout@v7
+      - uses: snowflakedb/snowflake-actions@v3
+        with:
+          use-oidc: true
+          cli-version: 3.36.0
+      - name: Deploy to Snowflake (Airflow's next hourly run uses it)
+        env:
+          SNOWFLAKE_ACCOUNT: ${{ secrets.SNOWFLAKE_ACCOUNT }}
+          SNOWFLAKE_ROLE: DBT_ROLE
+          SNOWFLAKE_WAREHOUSE: ECOMMERCE_WH
+          SNOWFLAKE_DATABASE: ECOMMERCE_DW
+          SNOWFLAKE_SCHEMA: CORE
+        # Never add --force: it deletes the project's run history.
+        run: snow dbt deploy ECOMMERCE_DBT --source dbt --temporary-connection
+
+  # After dbt, so that the models already know about new event fields when they arrive. Not at all if dbt's deploy failed.
   deploy-generator:
     name: Deploy generator
-    needs: changes
-    if: needs.changes.outputs.generator == 'true'
+    needs: [changes, deploy-dbt]
+    if: >-
+      !cancelled() && needs.changes.outputs.generator == 'true' &&
+      (needs.deploy-dbt.result == 'success' || needs.deploy-dbt.result == 'skipped')
     runs-on: ubuntu-latest
     environment: production
     concurrency: deploy-generator

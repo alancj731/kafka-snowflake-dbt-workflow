@@ -234,7 +234,8 @@ ORDER BY SCHEDULED_TIME DESC;
 ALTER TASK ECOMMERCE_DW.CORE.RUN_DBT_HOURLY SUSPEND;
 ```
 
-After changing the project, edit the files here, upload them again, and deploy to the same `ECOMMERCE_DBT` project. The
+After changing the project, edit the files here, upload them again, and deploy to the same `ECOMMERCE_DBT` project (from
+Phase 6 on, GitHub Actions does this for you). The
 schedule runs the deployed copy, not the workspace files.
 
 ---
@@ -342,12 +343,15 @@ successful run:
 
 | Changed | What GitHub Actions runs |
 |---|---|
+| `dbt/` | `snow dbt deploy`: replaces the deployed project. Airflow's next hourly run uses it |
 | `generator/` (not its tests) | `infra/deploy-generator.sh --image-only`: replaces the program, not the job's settings or schedule |
 | `airflow/` | `infra/create-airflow-vm.sh --files-only`: sends the files without restarting the VM |
 | `grafana/` | `infra/deploy-grafana.sh` |
 
-**dbt is only tested.** Deploy it by hand, as in Phase 3. If a generator change adds or renames event fields, deploy dbt
-first. The test doesn't connect to Snowflake, so mistakes in the SQL itself only show up when dbt runs there.
+dbt goes before the generator, so the models already know about new event fields when they arrive. The dbt test doesn't
+connect to Snowflake, so mistakes in the SQL itself only show up in Airflow's next run.
+
+From now on, change dbt in this repository and not in the Snowflake workspace: the next deploy replaces what is there.
 
 **Set it up (once)**
 
@@ -359,7 +363,9 @@ first. The test doesn't connect to Snowflake, so mistakes in the SQL itself only
    ```bash
    infra/setup-github-deploy.sh
    ```
-4. Wait about 5 minutes for the permissions to work, then push to `main`. The first run deploys all three parts.
+4. In Snowflake, run all of `sql/setup_github.sql`. It creates a login for GitHub that has no key. The result should show
+   `ECOMMERCE_DBT` with the owner `DBT_ROLE`.
+5. Wait about 5 minutes for the permissions to work, then push to `main`. The first run deploys all four parts.
 
 ✅ **Checkpoint:** every job is green under **Actions** on GitHub.
 
@@ -370,8 +376,8 @@ first. The test doesn't connect to Snowflake, so mistakes in the SQL itself only
 - **A deploy failed:** open the job to see why. For Airflow, the reason is on its VM, in `/var/log/airflow-deploy.log`, because
   the logs on GitHub are public.
 - **Changes made by hand in Grafana** to these dashboards and alerts are lost at the next deploy, as in Phase 5.
-- **Cut off GitHub's access:** delete the `github` token in Grafana, and run
-  `gcloud iam service-accounts disable github-deployer@<project>.iam.gserviceaccount.com`.
+- **Cut off GitHub's access:** delete the `github` token in Grafana, run `ALTER USER GITHUB_USER SET DISABLED = TRUE;` in
+  Snowflake, and run `gcloud iam service-accounts disable github-deployer@<project>.iam.gserviceaccount.com`.
 
 ---
 

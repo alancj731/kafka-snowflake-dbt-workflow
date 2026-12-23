@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # One-time setup that lets GitHub Actions deploy the generator, the Airflow workflow and the Grafana dashboards.
+# For dbt, also run sql/setup_github.sql in Snowflake.
 # Reads .env. Safe to run again. Needs the GitHub CLI, logged in (gh auth login), and everything else already deployed.
 #
 # GitHub gets no Google Cloud key. It proves who it is with a token that only lasts for the run, and Google only accepts
@@ -14,7 +15,7 @@ cd "$(dirname "$0")/.."
 
 [[ -f .env ]] || { echo "No .env file. Run: cp .env.example .env, then fill it in." >&2; exit 1; }
 set -a; source .env; set +a
-for name in GCP_PROJECT GCP_REGION GRAFANA_URL ALERT_EMAIL; do
+for name in GCP_PROJECT GCP_REGION SNOWFLAKE_ACCOUNT GRAFANA_URL ALERT_EMAIL; do
   [[ -n "${!name:-}" ]] || { echo "$name is empty in .env" >&2; exit 1; }
 done
 [[ -s secrets/grafana_github_token ]] || { echo "Save a Grafana token as secrets/grafana_github_token first." >&2; exit 1; }
@@ -95,6 +96,7 @@ BRANCHES=repos/$GITHUB_REPO/environments/production/deployment-branch-policies
 save() { gh secret set "$1" --repo "$GITHUB_REPO" --env production; }   # name; the value comes from stdin
 printf %s "$GCP_PROJECT" | save GCP_PROJECT
 printf %s "$POOL_NAME/providers/$PROVIDER" | save GCP_IDENTITY_PROVIDER
+printf %s "$SNOWFLAKE_ACCOUNT" | save SNOWFLAKE_ACCOUNT
 printf %s "$GRAFANA_URL" | save GRAFANA_URL
 printf %s "$ALERT_EMAIL" | save ALERT_EMAIL
 tr -d '[:space:]' < secrets/grafana_github_token | save GRAFANA_TOKEN
